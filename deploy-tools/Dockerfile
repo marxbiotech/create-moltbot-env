@@ -98,7 +98,8 @@ RUN case "$TARGETARCH" in \
 # helm-diff is a legacy-format plugin, and the provenance Helm reports for it
 # is not a check this build can assert on. So its tarball is also pinned by
 # sha256 (matching upstream's helm-diff_<ver>_checksums.txt) and installed
-# from the verified local file, with its .prov alongside for the keyring check.
+# from the verified local file, with its .prov alongside for the keyring check
+# (the .prov names the release file, so the local file keeps that name).
 RUN case "$TARGETARCH" in \
       amd64) arch=amd64; diffsha=$HELM_DIFF_SHA256_AMD64 ;; \
       arm64) arch=arm64; diffsha=$HELM_DIFF_SHA256_ARM64 ;; \
@@ -108,11 +109,12 @@ RUN case "$TARGETARCH" in \
         "https://github.com/jkroepke/helm-secrets/releases/download/v${HELM_SECRETS_VERSION}/${p}-${HELM_SECRETS_VERSION}.tgz"; \
     done; \
     t=$(mktemp -d); \
-    url="https://github.com/databus23/helm-diff/releases/download/v${HELM_DIFF_VERSION}/diff-${HELM_DIFF_VERSION}-linux-${arch}.tgz"; \
-    curl -fsSL --retry 3 -o "$t/diff-${HELM_DIFF_VERSION}.tgz" "$url"; \
-    curl -fsSL --retry 3 -o "$t/diff-${HELM_DIFF_VERSION}.tgz.prov" "$url.prov"; \
-    echo "${diffsha}  $t/diff-${HELM_DIFF_VERSION}.tgz" | sha256sum -c -; \
-    helm plugin install --keyring /opt/deploy-tools/keys/helm-diff.asc "$t/diff-${HELM_DIFF_VERSION}.tgz"; \
+    f="diff-${HELM_DIFF_VERSION}-linux-${arch}.tgz"; \
+    url="https://github.com/databus23/helm-diff/releases/download/v${HELM_DIFF_VERSION}/${f}"; \
+    curl -fsSL --retry 3 -o "$t/$f" "$url"; \
+    curl -fsSL --retry 3 -o "$t/$f.prov" "$url.prov"; \
+    echo "${diffsha}  $t/$f" | sha256sum -c -; \
+    helm plugin install --keyring /opt/deploy-tools/keys/helm-diff.asc "$t/$f"; \
     rm -rf "$t"; \
     chmod -R a+rX "$HELM_DATA_HOME"; \
     rm -rf /tmp/helm
