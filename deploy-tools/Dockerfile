@@ -56,6 +56,8 @@ ARG AWSCLI_SHA256_ARM64=710601ab1a7d15622416e3a6c238dc04a58cce6d920cae3307dbe466
 
 ARG HELM_SECRETS_VERSION=4.7.10
 ARG HELM_DIFF_VERSION=3.15.15
+ARG HELM_DIFF_SHA256_AMD64=504e99410611daa70702362e1b10dc74929df8a912cb3f6b5d21d1ee9d0cb7d9
+ARG HELM_DIFF_SHA256_ARM64=fc046bf3c3f63a435741fe8c37a9d740dfa17ea7f5f0c2a9da2c0222bb4384e6
 
 COPY keys/ /opt/deploy-tools/keys/
 
@@ -92,20 +94,32 @@ RUN case "$TARGETARCH" in \
 # Helm 4 verifies each plugin tarball's .prov against a keyring; the keys are
 # committed (keys/) rather than fetched, so a swapped key upstream cannot vouch
 # for a swapped release. helm-secrets is three plugins under Helm 4.
-RUN case "$TARGETARCH" in amd64|arm64) arch=$TARGETARCH ;; esac; \
+#
+# helm-diff is a legacy-format plugin, and the provenance Helm reports for it
+# is not a check this build can assert on. So its tarball is also pinned by
+# sha256 (matching upstream's helm-diff_<ver>_checksums.txt) and installed
+# from the verified local file, with its .prov alongside for the keyring check.
+RUN case "$TARGETARCH" in \
+      amd64) arch=amd64; diffsha=$HELM_DIFF_SHA256_AMD64 ;; \
+      arm64) arch=arm64; diffsha=$HELM_DIFF_SHA256_ARM64 ;; \
+    esac; \
     for p in secrets secrets-getter secrets-post-renderer; do \
       helm plugin install --keyring /opt/deploy-tools/keys/helm-secrets.asc \
         "https://github.com/jkroepke/helm-secrets/releases/download/v${HELM_SECRETS_VERSION}/${p}-${HELM_SECRETS_VERSION}.tgz"; \
     done; \
-    helm plugin install --keyring /opt/deploy-tools/keys/helm-diff.asc \
-      "https://github.com/databus23/helm-diff/releases/download/v${HELM_DIFF_VERSION}/diff-${HELM_DIFF_VERSION}-linux-${arch}.tgz"; \
+    t=$(mktemp -d); \
+    url="https://github.com/databus23/helm-diff/releases/download/v${HELM_DIFF_VERSION}/diff-${HELM_DIFF_VERSION}-linux-${arch}.tgz"; \
+    curl -fsSL --retry 3 -o "$t/diff-${HELM_DIFF_VERSION}.tgz" "$url"; \
+    curl -fsSL --retry 3 -o "$t/diff-${HELM_DIFF_VERSION}.tgz.prov" "$url.prov"; \
+    echo "${diffsha}  $t/diff-${HELM_DIFF_VERSION}.tgz" | sha256sum -c -; \
+    helm plugin install --keyring /opt/deploy-tools/keys/helm-diff.asc "$t/diff-${HELM_DIFF_VERSION}.tgz"; \
+    rm -rf "$t"; \
     chmod -R a+rX "$HELM_DATA_HOME"; \
     rm -rf /tmp/helm
 
 # Fail the build if any tool is missing, or a helm-secrets plugin did not
-# install signed. helm-diff is a legacy-format plugin (a local Helm 4 install
-# lists it as "mismatched provenance"), so only its presence is asserted; the
-# keyring check at install time is what verifies it.
+# install signed. helm-diff's integrity comes from the sha256 check above, so
+# here only its presence is asserted.
 RUN helm version --short \
  && helmfile --version \
  && kustomize version \

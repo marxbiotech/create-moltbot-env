@@ -7,7 +7,7 @@ This image holds the pinned and verified toolchain that moltbot env repos use to
 | helm | 4.3.1 | release sha256 |
 | helmfile | 1.8.2 | release sha256 |
 | helm-secrets (`secrets`, `secrets-getter`, `secrets-post-renderer`) | 4.7.10 | `.prov` against `keys/helm-secrets.asc` |
-| helm-diff | 3.15.15 | `.prov` against `keys/helm-diff.asc` |
+| helm-diff | 3.15.15 | release sha256, plus `.prov` against `keys/helm-diff.asc` |
 | kustomize | 5.8.1 | release sha256 |
 | sops | 3.12.2 | release sha256 |
 | age | 1.2.1 | sha256 |
